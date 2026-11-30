@@ -105,64 +105,62 @@ fn main() -> Result<()> {
 
 - `ffi` – exposes the low-level FFI bindings to OIIO.
 
+- `vendored` – build the `OpenImageIO` git submodule (OIIO `v3.1`) instead of
+  using the system OIIO. `OIIO_DIST` still takes precedence.
+
 ## Building
 
-### Dependencies
+The FFI bindings (`openimageio-sys/bindings/oiio.rs`) and their C shim
+(`openimageio-sys/bindings/oiio-c.cpp`) are generated and committed. A build
+compiles the shim with a C++17 compiler and links OIIO. It does not need
+`babble`.
 
-- We currently build against/require OIIO `v3.x`.
+### OpenImageIO
 
-- [`babble`](https://github.com/anderslanglands/babble).
+We build against and require OIIO `v3.x`. There are three ways to provide it:
 
-  As of this writing `openimageio` depends on `babble` ≥ `v0.8` and the
-  latest binary release is `v0.6`. As such you need to
-  [build `babble` from source](https://github.com/anderslanglands/babble?tab=readme-ov-file#building-babble-from-source).
+1. The `vendored` feature builds the `openimageio-sys/OpenImageIO` git
+   submodule (OIIO `v3.1`).
+2. `OIIO_DIST` points at the install prefix of your own OIIO build. It takes
+   precedence over `vendored`.
+3. Otherwise the system OIIO is used. As of Ubuntu `25.x` the distribution
+   package is still on `v2.5`, which does not work.
 
-#### Debian/Ubuntu
-
-`clang` ≥ `v17` is suggested, i.e. if neccessary:
-
-```
-sudo apt install clang-17 libclang-17-dev
-```
-
-As of Ubuntu `25.x` the officially maintained OIIO distribution is still on `v2.5`; i.e. a year behind the current release.
-
-As such you will likely need to build from source. Additional minimal required dependencies are:
-
-```
-sudo apt install cmake libc++-dev libimath-dev
+```shell
+OIIO_DIST=$HOME/code/OpenImageIO/dist cargo test
 ```
 
-Assuming `apt` will install an OIIO package that is ≥`v3.x` you can do:
+### Vendored OIIO
 
+The `vendored` feature builds the submodule with what this crate binds: TIFF,
+OpenEXR, PNG and JPEG I/O, OCIO and Freetype. It switches off docs, tests,
+tools, Python, Qt and the optional format libraries. Missing required
+dependencies (OCIO, libjpeg-turbo, yaml-cpp, ...) are built locally. You need
+`cmake` and the libraries OIIO finds on the system (on Debian/Ubuntu:
+`libimath-dev libopenexr-dev libtiff-dev libpng-dev libfreetype-dev`).
+
+```shell
+git submodule update --init
+cargo test --features vendored
 ```
-sudo apt install libopenimageio-dev
-```
 
-### Prerequisites
+The OIIO libraries are shared. This crate's own tests and examples get an
+rpath to them. A crate that depends on `openimageio` must set
+`LD_LIBRARY_PATH` to `<install prefix>/lib` or add its own rpath.
 
-Make sure `BBL_PLUGIN_PATH` is set to where the Rust plugin for `babble` can be
-found.
-Otherwise the last step of code-generation silently fails and the Rust bindings
-file is never created.
+### Regenerating the bindings
 
-On a Linux system a typical location would be `/usr/local/plugins/libbbl-rust`.
-
-I.e. you'd have:
+After a change in `openimageio-sys/bbl-oiio/`, regenerate both committed files
+with the `regenerate` feature. This needs
+[`babble`](https://github.com/virtualritz/babble) built from source, and
+`BBL_PLUGIN_PATH` set to the directory of its Rust plugin:
 
 ```shell
 export BBL_PLUGIN_PATH=/usr/local/plugins/
+cargo build --features regenerate
 ```
 
-> ⚠️ After you set this you must run `cargo clean` and re-build (as the binding's
-> `build.rs` only looks for changes in the input to trigger re-runs, not in the
-> output)!
-
-If you use a local build of OpenImageIO you can point CMake to it by setting
-the `OIIO_DIST` to the `dist` directory of your build.
-
-For example:
-
-```
-OIIO_DIST=$HOME/code/OpenImageIO/dist cargo test
-```
+`babble` takes its system include list from `c++ -v`. If `c++` is a newer
+clang than the libclang inside `bbl-translate`, the newer clang's headers break
+the parse of libstdc++. `build.rs` therefore points `c++` at `g++` for the
+binding step. Set `BBL_CXX` to choose another compiler.

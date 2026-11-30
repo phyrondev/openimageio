@@ -13,6 +13,8 @@ algorithms = []
 ## Build the `OpenImageIO` submodule (OIIO 3.x) instead of using the system
 ## OIIO. `OIIO_DIST` still wins if it is set.
 vendored = ["openimageio-sys/vendored"]
+## Regenerate the FFI bindings with babble (maintainers only).
+regenerate = ["openimageio-sys/regenerate"]
 ## Enable one-way conversion from `ImageBuffer` to
 ## [`egui::ColorImage`](https://docs.rs/egui/latest/egui/struct.ColorImage.html).
 egui = ["dep:egui"]
