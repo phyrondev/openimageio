@@ -9,9 +9,13 @@ homepage = "https://openimageio.org/"
 [features]
 default = []
 builtin_bindings = []
+# Build the `OpenImageIO` submodule instead of using the system OIIO.
+vendored = ["dep:cmake"]
+# Run babble on `bbl-oiio/` and rewrite `bindings/oiio.rs` and
+# `bindings/oiio-c.cpp`. Needs babble and `BBL_PLUGIN_PATH`.
+regenerate = ["dep:bbl-build"]
 
 [build-dependencies]
-cmake = "0.1"
-bbl-build = { git = "https://github.com/virtualritz/bbl-build-rs.git" }
-#bbl-build = { path = "../../bbl-build-rs" }
-log = "0.4"
+bbl-build = { git = "https://github.com/virtualritz/bbl-build-rs.git", optional = true }
+cc = "1"
+cmake = { version = "0.1", optional = true }

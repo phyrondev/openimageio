@@ -218,9 +218,9 @@ impl TextureHandle<'_, '_> {
         channel_count: u16,
         options: Option<&TextureOptions>,
     ) -> Result<Vec<f32>> {
-        let options: *const oiio_TextureOpt_v2_t = options
-            .map(|o| &o.into() as *const _ as _)
-            .unwrap_or(TextureOpt::default().as_raw_ptr());
+        // A heap object that lives until the end of this function, so the
+        // pointer stays valid for the FFI call.
+        let options = options.map_or_else(TextureOpt::default, TextureOpt::from);
 
         let mut result = Vec::with_capacity(channel_count as _);
         let mut is_ok = std::mem::MaybeUninit::<bool>::uninit();
@@ -231,7 +231,7 @@ impl TextureHandle<'_, '_> {
                 self.ptr,
                 // Perthread
                 std::ptr::null_mut() as _,
-                options as *mut _,
+                options.as_raw_ptr() as *mut _,
                 s,
                 t,
                 delta_s_dx,
@@ -270,11 +270,11 @@ impl TextureHandle<'_, '_> {
         debug_assert!(s.len() <= t.len());
         debug_assert!(s.len() == t.len());
 
-        let options: *const oiio_TextureOptBatch_v1_t = options
-            .map(|o| &o.into() as *const _ as _)
-            .unwrap_or(TextureBatchOpt::default().as_raw_ptr());
+        let options =
+            options.map_or_else(TextureBatchOpt::default, TextureBatchOpt::from);
 
-        let mut result = Vec::with_capacity(channel_count as _);
+        // OIIO writes `channel_count` planes of `BATCH_WIDTH` results each.
+        let mut result = Vec::with_capacity(channel_count as usize * BATCH_WIDTH);
         let mut is_ok = std::mem::MaybeUninit::<bool>::uninit();
 
         unsafe {
@@ -283,7 +283,7 @@ impl TextureHandle<'_, '_> {
                 self.ptr,
                 // Perthread
                 std::ptr::null_mut() as _,
-                options as *mut _,
+                options.as_raw_ptr() as *mut _,
                 mask.bits(),
                 s as *const _ as _,
                 t as *const _ as _,
@@ -298,7 +298,7 @@ impl TextureHandle<'_, '_> {
                 &raw mut is_ok as _,
             );
 
-            result.set_len(channel_count as _);
+            result.set_len(channel_count as usize * BATCH_WIDTH);
 
             if is_ok.assume_init() {
                 Ok(result)
@@ -308,6 +308,9 @@ impl TextureHandle<'_, '_> {
         }
     }
 }
+
+/// Lanes of one batched lookup (`OIIO::Tex::BatchWidth`).
+const BATCH_WIDTH: usize = 16;
 
 /// Manages texture files, caches of open file handles as well as tiles of
 /// texels.
@@ -364,10 +367,14 @@ impl<'a> TextureSystem<'a> {
     pub fn texture_handle(&self, file_name: &Utf8Path) -> TextureHandle<'_, 'a> {
         let mut ptr = MaybeUninit::<*mut oiio_TextureHandle_t>::uninit();
 
+        // The shim takes an `OIIO::ustring`; a `string_view` pointer in its
+        // place crashed in `find_file`.
+        let file_name = Ustring::from(file_name.as_str());
+
         unsafe {
             oiio_TextureSystem_texture_handle(
                 self.ptr,
-                StringView::from(file_name).ptr as _,
+                file_name.as_raw_ptr() as _,
                 // Prethread
                 ptr::null_mut(),
                 &raw mut ptr as _,
