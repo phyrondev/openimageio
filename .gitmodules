@@ -1,0 +1,4 @@
+[submodule "openimageio-sys/OpenImageIO"]
+	path = openimageio-sys/OpenImageIO
+	url = https://github.com/virtualritz/openimageio.git
+	branch = main
