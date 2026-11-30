@@ -218,13 +218,9 @@ impl TextureHandle<'_, '_> {
         channel_count: u16,
         options: Option<&TextureOptions>,
     ) -> Result<Vec<f32>> {
-        // Both option stores live until the end of this function, so the
+        // A heap object that lives until the end of this function, so the
         // pointer stays valid for the FFI call.
-        let converted: Option<oiio_TextureOpt_v2_t> = options.map(Into::into);
-        let default_options = TextureOpt::default();
-        let options: *const oiio_TextureOpt_v2_t = converted
-            .as_ref()
-            .map_or(default_options.as_raw_ptr(), |o| o as *const _);
+        let options = options.map_or_else(TextureOpt::default, TextureOpt::from);
 
         let mut result = Vec::with_capacity(channel_count as _);
         let mut is_ok = std::mem::MaybeUninit::<bool>::uninit();
@@ -235,7 +231,7 @@ impl TextureHandle<'_, '_> {
                 self.ptr,
                 // Perthread
                 std::ptr::null_mut() as _,
-                options as *mut _,
+                options.as_raw_ptr() as *mut _,
                 s,
                 t,
                 delta_s_dx,
@@ -274,12 +270,8 @@ impl TextureHandle<'_, '_> {
         debug_assert!(s.len() <= t.len());
         debug_assert!(s.len() == t.len());
 
-        let converted: Option<oiio_TextureOptBatch_v1_t> =
-            options.map(Into::into);
-        let default_options = TextureBatchOpt::default();
-        let options: *const oiio_TextureOptBatch_v1_t = converted
-            .as_ref()
-            .map_or(default_options.as_raw_ptr(), |o| o as *const _);
+        let options =
+            options.map_or_else(TextureBatchOpt::default, TextureBatchOpt::from);
 
         // OIIO writes `channel_count` planes of `BATCH_WIDTH` results each.
         let mut result = Vec::with_capacity(channel_count as usize * BATCH_WIDTH);
@@ -291,7 +283,7 @@ impl TextureHandle<'_, '_> {
                 self.ptr,
                 // Perthread
                 std::ptr::null_mut() as _,
-                options as *mut _,
+                options.as_raw_ptr() as *mut _,
                 mask.bits(),
                 s as *const _ as _,
                 t as *const _ as _,
@@ -375,10 +367,14 @@ impl<'a> TextureSystem<'a> {
     pub fn texture_handle(&self, file_name: &Utf8Path) -> TextureHandle<'_, 'a> {
         let mut ptr = MaybeUninit::<*mut oiio_TextureHandle_t>::uninit();
 
+        // The shim takes an `OIIO::ustring`; a `string_view` pointer in its
+        // place crashed in `find_file`.
+        let file_name = Ustring::from(file_name.as_str());
+
         unsafe {
             oiio_TextureSystem_texture_handle(
                 self.ptr,
-                StringView::from(file_name).ptr as _,
+                file_name.as_raw_ptr() as _,
                 // Prethread
                 ptr::null_mut(),
                 &raw mut ptr as _,

@@ -1,9 +1,19 @@
-#include <new>
 #include <babble>
 
 #include <OpenImageIO/texture.h>
 
 namespace bblext {
+
+// `TextureSystem::create` takes `std::shared_ptr<ImageCache>` by value. A
+// cast to `(bool, ImageCache *)` called it with the wrong argument type: the
+// ABI passes the shared_ptr by hidden reference, so a null cache was
+// dereferenced. `image_cache` may be null for "make one".
+std::shared_ptr<OIIO::TextureSystem>
+TextureSystem_create(bool shared,
+                     std::shared_ptr<OIIO::ImageCache> *image_cache) {
+  return OIIO::TextureSystem::create(
+      shared, image_cache ? *image_cache : std::shared_ptr<OIIO::ImageCache>());
+}
 
 OIIO::TextureSystem::TextureHandle *
 TextureSystem_texture_handle(std::shared_ptr<OIIO::TextureSystem> self,
@@ -36,18 +46,17 @@ bool TextureSystem_texture_multi(
                        d_result_dt);
 }
 
-void TextureSystem_make_texture_options(
+OIIO::TextureOpt *TextureSystem_make_texture_options(
     int first_channel, int sub_image, const char *sub_image_name,
     OIIO::Tex::Wrap s_wrap, OIIO::Tex::Wrap t_wrap, OIIO::Tex::MipMode mip_mode,
     OIIO::Tex::InterpMode interpolation_mode, int anisotropic_samples,
     bool conservative_filter, float s_blur, float t_blur, float s_width,
     float t_width, float fill, float *missing_color, float random,
-    OIIO::Tex::Wrap r_wrap, float r_blur, float r_width,
-    OIIO::TextureOpt *dest) {
-  // Construct the defaults in the caller's storage, then overwrite them.
-  // `dest = new ...` only reassigned the local pointer: the caller's struct
-  // stayed uninitialised and the heap object leaked.
-  new (dest) OIIO::TextureOpt();
+    OIIO::Tex::Wrap r_wrap, float r_blur, float r_width) {
+  // A heap object: the Rust side sees `TextureOpt` as an opaque type and
+  // frees it with `oiio_TextureOpt_v2_dtor`. The old `dest = new ...` only
+  // reassigned a local pointer, so the options never reached the lookup.
+  auto *dest = new OIIO::TextureOpt();
 
   dest->firstchannel = first_channel;
   dest->subimage = sub_image;
@@ -68,18 +77,18 @@ void TextureSystem_make_texture_options(
   dest->rwrap = r_wrap;
   dest->rblur = r_blur;
   dest->rwidth = r_width;
+  return dest;
 }
 
-void TextureSystem_make_texture_batch_options(
+OIIO::TextureOptBatch *TextureSystem_make_texture_batch_options(
     int first_channel, int sub_image, const char *sub_image_name,
     OIIO::Tex::Wrap s_wrap, OIIO::Tex::Wrap t_wrap, OIIO::Tex::MipMode mip_mode,
     OIIO::Tex::InterpMode interpolation_mode, int anisotropic_samples,
     bool conservative_filter, float *s_blur, float *t_blur, float *s_width,
     float *t_width, float fill, float *missing_color, float *random,
-    OIIO::Tex::Wrap r_wrap, float *r_blur, float *r_width,
-    OIIO::TextureOptBatch *dest) {
-  // Construct the defaults in the caller's storage, then overwrite them.
-  new (dest) OIIO::TextureOptBatch();
+    OIIO::Tex::Wrap r_wrap, float *r_blur, float *r_width) {
+  // A heap object, freed with `oiio_TextureOptBatch_v1_dtor`.
+  auto *dest = new OIIO::TextureOptBatch();
 
   dest->firstchannel = first_channel;
   dest->subimage = sub_image;
@@ -100,6 +109,7 @@ void TextureSystem_make_texture_batch_options(
   dest->rwrap = int(r_wrap);
   memcpy(dest->rblur, r_blur, sizeof(float) * OIIO::Tex::BatchWidth);
   memcpy(dest->rwidth, r_width, sizeof(float) * OIIO::Tex::BatchWidth);
+  return dest;
 }
 
 } // namespace bblext
@@ -117,9 +127,6 @@ BBL_MODULE(oiio) {
   // bbl::constant<OIIO::BatchWidth>();
 
   bbl::Class<OIIO::TextureSystem>()
-      .m((std::shared_ptr<OIIO::TextureSystem>(*)(bool, OIIO::ImageCache *)) &
-             OIIO::TextureSystem::create,
-         "create")
       .m((void (*)(std::shared_ptr<OIIO::TextureSystem>,
                    bool))&OIIO::TextureSystem::destroy,
          "destroy");
@@ -134,6 +141,7 @@ BBL_MODULE(oiio) {
   // bbl::Class<OIIO::TextureOpt>()
   //   .value_type()
 
+  bbl::fn(&bblext::TextureSystem_create, "TextureSystem_create");
   bbl::fn(&bblext::TextureSystem_texture_handle,
           "TextureSystem_texture_handle");
   bbl::fn(&bblext::TextureSystem_texture, "TextureSystem_texture");

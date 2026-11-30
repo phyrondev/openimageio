@@ -47,9 +47,9 @@ pub struct TextureOptions<'a> {
     pub random: f32,
 }
 
-impl From<&TextureOptions<'_>> for oiio_TextureOpt_v2_t {
+impl From<&TextureOptions<'_>> for TextureOpt {
     fn from(t: &TextureOptions<'_>) -> Self {
-        let mut dst = MaybeUninit::<oiio_TextureOpt_v2_t>::uninit();
+        let mut ptr = MaybeUninit::<*mut oiio_TextureOpt_v2_t>::uninit();
 
         unsafe {
             oiio_TextureSystem_make_texture_options(
@@ -74,9 +74,11 @@ impl From<&TextureOptions<'_>> for oiio_TextureOpt_v2_t {
                 t.r_wrap.into(),
                 t.r_blur,
                 t.r_width,
-                &mut dst as *mut _ as _,
+                &raw mut ptr as _,
             );
-            dst.assume_init()
+            Self {
+                ptr: ptr.assume_init(),
+            }
         }
     }
 }
