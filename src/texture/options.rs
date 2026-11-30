@@ -68,8 +68,7 @@ impl From<&TextureOptions<'_>> for oiio_TextureOpt_v2_t {
                 t.t_width,
                 t.fill,
                 t.missing_color
-                    .as_ref()
-                    .map(|c| c as *const _ as *const _)
+                    .map(|c| c.as_ptr())
                     .unwrap_or(ptr::null()) as _,
                 t.random,
                 t.r_wrap.into(),
@@ -125,6 +124,12 @@ impl Default for TextureOpt {
                 ptr.assume_init()
             },
         }
+    }
+}
+
+impl Drop for TextureOpt {
+    fn drop(&mut self) {
+        unsafe { oiio_TextureOpt_v2_dtor(self.ptr) };
     }
 }
 

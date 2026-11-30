@@ -68,8 +68,7 @@ impl From<&TextureBatchOptions<'_>> for oiio_TextureOptBatch_v1_t {
                 &raw const t.t_width as _,
                 t.fill,
                 t.missing_color
-                    .as_ref()
-                    .map(|c| c as *const _ as _)
+                    .map(|c| c.as_ptr())
                     .unwrap_or(ptr::null()) as _,
                 &raw const t.random as _,
                 t.r_wrap.into(),
@@ -125,6 +124,12 @@ impl Default for TextureBatchOpt {
                 ptr.assume_init()
             },
         }
+    }
+}
+
+impl Drop for TextureBatchOpt {
+    fn drop(&mut self) {
+        unsafe { oiio_TextureOptBatch_v1_dtor(self.ptr) };
     }
 }
 

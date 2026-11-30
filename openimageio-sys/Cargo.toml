@@ -9,6 +9,8 @@ homepage = "https://openimageio.org/"
 [features]
 default = []
 builtin_bindings = []
+# Build the `OpenImageIO` submodule instead of using the system OIIO.
+vendored = []
 
 [build-dependencies]
 cmake = "0.1"

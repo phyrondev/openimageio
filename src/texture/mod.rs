@@ -218,9 +218,13 @@ impl TextureHandle<'_, '_> {
         channel_count: u16,
         options: Option<&TextureOptions>,
     ) -> Result<Vec<f32>> {
-        let options: *const oiio_TextureOpt_v2_t = options
-            .map(|o| &o.into() as *const _ as _)
-            .unwrap_or(TextureOpt::default().as_raw_ptr());
+        // Both option stores live until the end of this function, so the
+        // pointer stays valid for the FFI call.
+        let converted: Option<oiio_TextureOpt_v2_t> = options.map(Into::into);
+        let default_options = TextureOpt::default();
+        let options: *const oiio_TextureOpt_v2_t = converted
+            .as_ref()
+            .map_or(default_options.as_raw_ptr(), |o| o as *const _);
 
         let mut result = Vec::with_capacity(channel_count as _);
         let mut is_ok = std::mem::MaybeUninit::<bool>::uninit();
@@ -270,11 +274,15 @@ impl TextureHandle<'_, '_> {
         debug_assert!(s.len() <= t.len());
         debug_assert!(s.len() == t.len());
 
-        let options: *const oiio_TextureOptBatch_v1_t = options
-            .map(|o| &o.into() as *const _ as _)
-            .unwrap_or(TextureBatchOpt::default().as_raw_ptr());
+        let converted: Option<oiio_TextureOptBatch_v1_t> =
+            options.map(Into::into);
+        let default_options = TextureBatchOpt::default();
+        let options: *const oiio_TextureOptBatch_v1_t = converted
+            .as_ref()
+            .map_or(default_options.as_raw_ptr(), |o| o as *const _);
 
-        let mut result = Vec::with_capacity(channel_count as _);
+        // OIIO writes `channel_count` planes of `BATCH_WIDTH` results each.
+        let mut result = Vec::with_capacity(channel_count as usize * BATCH_WIDTH);
         let mut is_ok = std::mem::MaybeUninit::<bool>::uninit();
 
         unsafe {
@@ -298,7 +306,7 @@ impl TextureHandle<'_, '_> {
                 &raw mut is_ok as _,
             );
 
-            result.set_len(channel_count as _);
+            result.set_len(channel_count as usize * BATCH_WIDTH);
 
             if is_ok.assume_init() {
                 Ok(result)
@@ -308,6 +316,9 @@ impl TextureHandle<'_, '_> {
         }
     }
 }
+
+/// Lanes of one batched lookup (`OIIO::Tex::BatchWidth`).
+const BATCH_WIDTH: usize = 16;
 
 /// Manages texture files, caches of open file handles as well as tiles of
 /// texels.

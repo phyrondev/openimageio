@@ -1,3 +1,4 @@
+#include <new>
 #include <babble>
 
 #include <OpenImageIO/texture.h>
@@ -43,9 +44,10 @@ void TextureSystem_make_texture_options(
     float t_width, float fill, float *missing_color, float random,
     OIIO::Tex::Wrap r_wrap, float r_blur, float r_width,
     OIIO::TextureOpt *dest) {
-  // Safe but slower. We initialize the struct with defaults and then overwrite
-  // it.
-  dest = new OIIO::TextureOpt();
+  // Construct the defaults in the caller's storage, then overwrite them.
+  // `dest = new ...` only reassigned the local pointer: the caller's struct
+  // stayed uninitialised and the heap object leaked.
+  new (dest) OIIO::TextureOpt();
 
   dest->firstchannel = first_channel;
   dest->subimage = sub_image;
@@ -76,9 +78,8 @@ void TextureSystem_make_texture_batch_options(
     float *t_width, float fill, float *missing_color, float *random,
     OIIO::Tex::Wrap r_wrap, float *r_blur, float *r_width,
     OIIO::TextureOptBatch *dest) {
-  // Safe but slower. We initialize the struct with defaults and then overwrite
-  // it.
-  dest = new OIIO::TextureOptBatch();
+  // Construct the defaults in the caller's storage, then overwrite them.
+  new (dest) OIIO::TextureOptBatch();
 
   dest->firstchannel = first_channel;
   dest->subimage = sub_image;
@@ -90,9 +91,9 @@ void TextureSystem_make_texture_batch_options(
   dest->anisotropic = anisotropic_samples;
   dest->conservative_filter = conservative_filter;
   memcpy(dest->sblur, s_blur, sizeof(float) * OIIO::Tex::BatchWidth);
-  memcpy(dest->tblur, s_blur, sizeof(float) * OIIO::Tex::BatchWidth);
-  memcpy(dest->swidth, s_blur, sizeof(float) * OIIO::Tex::BatchWidth);
-  memcpy(dest->twidth, s_blur, sizeof(float) * OIIO::Tex::BatchWidth);
+  memcpy(dest->tblur, t_blur, sizeof(float) * OIIO::Tex::BatchWidth);
+  memcpy(dest->swidth, s_width, sizeof(float) * OIIO::Tex::BatchWidth);
+  memcpy(dest->twidth, t_width, sizeof(float) * OIIO::Tex::BatchWidth);
   dest->fill = fill;
   dest->missingcolor = missing_color;
   memcpy(dest->rnd, random, sizeof(float) * OIIO::Tex::BatchWidth);
